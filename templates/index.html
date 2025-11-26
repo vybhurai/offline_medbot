@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical Triage Chatbot</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🏥 Medical Triage Chatbot</h1>
+            <p class="subtitle">AI-Powered Health Assessment Assistant</p>
+            <div class="language-selector">
+                <label for="language-select">🌐 Language:</label>
+                <select id="language-select" onchange="changeLanguage()">
+                    <option value="en">English</option>
+                    <option value="hi">हिंदी (Hindi)</option>
+                    <option value="ta">தமிழ் (Tamil)</option>
+                    <option value="kn">ಕನ್ನಡ (Kannada)</option>
+                    <option value="ml">മലയാളം (Malayalam)</option>
+                </select>
+            </div>
+        </header>
+
+        <!-- Scroll to Bottom Button -->
+        <button id="scroll-to-bottom-btn" class="scroll-to-bottom-btn" onclick="scrollToBottom()" style="display: none;">
+            <span class="arrow-down">↓</span>
+        </button>
+
+        <!-- Phase 1: Bot Questions -->
+        <div id="phase1" class="phase active">
+            <div class="phase-header">
+                <h2>Phase 1: Health Assessment</h2>
+                <p>Please answer the following questions about your symptoms</p>
+            </div>
+            
+            <div class="chat-container">
+                <div id="chat-phase1" class="chat-messages">
+                    <!-- Messages will be added here -->
+                </div>
+            </div>
+            
+            <div class="input-section" style="display: none;" id="input-section-phase1">
+                <div class="progress-indicator">
+                    <span id="question-counter">Question 1 of 5</span>
+                </div>
+                <div class="input-group">
+                    <textarea 
+                        id="answer-input" 
+                        placeholder="Type your answer here..." 
+                        rows="3"
+                        onkeypress="handleAnswerKeyPress(event)"
+                    ></textarea>
+                    <button onclick="submitAnswer()" class="btn-primary">
+                        Submit Answer
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Phase 2: Patient Questions -->
+        <div id="phase2" class="phase">
+            <!-- Symptom Summary Card -->
+            <div id="symptom-summary-card" class="symptom-summary-card" style="display: none;">
+                <!-- Summary will be inserted here -->
+            </div>
+            
+            <div class="phase-header">
+                <h2>Phase 2: Your Questions</h2>
+                <p>You can ask up to 5 questions about your health concerns</p>
+            </div>
+            
+            <div class="chat-container">
+                <div id="chat-phase2" class="chat-messages">
+                    <!-- Messages will be added here -->
+                </div>
+            </div>
+            
+            <div class="input-section">
+                <div class="progress-indicator">
+                    <span id="patient-question-counter">Questions asked: 0 of 5</span>
+                </div>
+                <div class="input-group">
+                    <textarea 
+                        id="question-input" 
+                        placeholder="Ask your question here..." 
+                        rows="3"
+                        onkeypress="handleQuestionKeyPress(event)"
+                    ></textarea>
+                    <button onclick="askQuestion()" class="btn-primary" id="ask-btn">
+                        Ask Question
+                    </button>
+                </div>
+                <button onclick="finishQuestions()" class="btn-secondary" id="finish-btn">
+                    Finish & Get Recommendation
+                </button>
+            </div>
+        </div>
+
+        <!-- Phase 3: Analysis Results -->
+        <div id="phase3" class="phase">
+            <div class="phase-header">
+                <h2>Phase 3: Medical Recommendation</h2>
+                <p>Based on your symptoms and questions</p>
+            </div>
+            
+            <div id="analysis-result" class="analysis-container">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Analyzing your information...</p>
+                </div>
+            </div>
+            
+            <div class="action-buttons">
+                <button onclick="downloadPDFReport()" class="btn-primary">
+                    📄 Download PDF Report
+                </button>
+                <button onclick="showSummary()" class="btn-secondary">
+                    View Conversation Summary
+                </button>
+                <button onclick="startOver()" class="btn-secondary">
+                    Start New Session
+                </button>
+            </div>
+        </div>
+
+        <!-- Summary Modal -->
+        <div id="summary-modal" class="modal">
+            <div class="modal-content">
+                <span class="close" onclick="closeSummary()">&times;</span>
+                <h2>Conversation Summary</h2>
+                <div id="summary-content">
+                    <!-- Summary will be loaded here -->
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p class="disclaimer">
+                ⚠️ <strong>Disclaimer:</strong> This is an AI-powered assistant for informational purposes only. 
+                It does not provide medical diagnosis. Always consult a qualified healthcare professional for medical advice.
+            </p>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
