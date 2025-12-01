@@ -15,20 +15,16 @@ app = Flask(__name__)
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODEL_NAME = "gemma2:2b"  # Fast and accurate model - change back to "phi3" if needed
 MAX_TOKENS = 150  # Limit response length for faster generation
+MAX_TOKENS_QUESTION = 30  # Even shorter for generating questions (speed optimization)
 
 # Store conversation state
 conversation_data = {
-    "bot_questions": [
-        "What main symptoms are you experiencing?",
-        "Since when are you having these symptoms?",
-        "Do you have fever, chills, or body pain?",
-        "Do you have any difficulty in breathing, chest pain, or dizziness?",
-        "Do you have any past medical conditions or are you taking any regular medicines?"
-    ],
+    "bot_questions": [],  # Will be generated dynamically
     "patient_answers": [],
     "patient_questions": [],
     "bot_replies": [],
-    "language": "en"  # Default language
+    "language": "en",  # Default language
+    "max_questions": 5  # Maximum questions in Phase 1
 }
 
 # Language names mapping
@@ -40,14 +36,17 @@ LANGUAGE_NAMES = {
     "ml": "Malayalam"
 }
 
-def call_llm(prompt: str) -> str:
+def call_llm(prompt: str, max_tokens: int = None) -> str:
     """Call local LLM via Ollama HTTP API and return the response text."""
+    if max_tokens is None:
+        max_tokens = MAX_TOKENS
+    
     payload = {
         "model": MODEL_NAME,
         "prompt": prompt,
         "stream": False,
         "options": {
-            "num_predict": MAX_TOKENS,  # Limit output tokens for faster generation
+            "num_predict": max_tokens,  # Limit output tokens for faster generation
             "temperature": 0.7,  # Lower temperature = faster, more focused responses
             "top_p": 0.9,
             "top_k": 40
@@ -72,17 +71,12 @@ def reset_conversation():
     """Reset the conversation data."""
     global conversation_data
     conversation_data = {
-        "bot_questions": [
-            "What main symptoms are you experiencing?",
-            "Since when are you having these symptoms?",
-            "Do you have fever, chills, or body pain?",
-            "Do you have any difficulty in breathing, chest pain, or dizziness?",
-            "Do you have any past medical conditions or are you taking any regular medicines?"
-        ],
+        "bot_questions": [],  # Will be generated dynamically
         "patient_answers": [],
         "patient_questions": [],
         "bot_replies": [],
-        "language": "en"
+        "language": "en",
+        "max_questions": 5
     }
     return jsonify({"status": "success"})
 
@@ -96,27 +90,57 @@ def set_language():
 
 @app.route('/api/get_bot_question', methods=['GET'])
 def get_bot_question():
-    """Get the next bot question."""
+    """Generate the next bot question dynamically based on previous answers."""
     index = len(conversation_data["patient_answers"])
-    if index < len(conversation_data["bot_questions"]):
-        question_en = conversation_data["bot_questions"][index]
-        
-        # Translate question if not English
-        lang = conversation_data.get('language', 'en')
-        if lang != 'en':
-            lang_name = LANGUAGE_NAMES.get(lang, 'English')
-            translate_prompt = f"Translate this medical question to {lang_name}. Return ONLY the translation:\n\n{question_en}"
-            question_translated = call_llm(translate_prompt)
-        else:
-            question_translated = question_en
-        
-        return jsonify({
-            "question": question_translated,
-            "index": index,
-            "total": len(conversation_data["bot_questions"])
-        })
-    else:
+    max_questions = conversation_data.get("max_questions", 5)
+    
+    if index >= max_questions:
         return jsonify({"completed": True})
+    
+    lang = conversation_data.get('language', 'en')
+    lang_name = LANGUAGE_NAMES.get(lang, 'English')
+    
+    # Generate contextual question based on previous answers
+    if index == 0:
+        # First question is always about main symptoms
+        question_en = "What main symptoms are you experiencing?"
+    else:
+        # Build concise context from previous Q&A
+        last_answer = conversation_data["patient_answers"][-1]
+        
+        # Generate next question using LLM with shorter, faster prompt
+        prompt = f"""Medical triage question {index + 1} of {max_questions}.
+Last answer: {last_answer}
+
+Ask ONE brief follow-up question about:
+- Duration/severity
+- Related symptoms  
+- Medical history
+
+Question:"""
+        
+        question_en = call_llm(prompt, MAX_TOKENS_QUESTION).strip()
+        # Clean up any extra formatting
+        question_en = question_en.replace('"', '').replace('Question:', '').replace('\n', ' ').strip()
+        # Ensure it ends with question mark
+        if not question_en.endswith('?'):
+            question_en += '?'
+    
+    # Store the generated question
+    conversation_data["bot_questions"].append(question_en)
+    
+    # Translate if needed
+    if lang != 'en':
+        translate_prompt = f"Translate this medical question to {lang_name}. Return ONLY the translation:\n\n{question_en}"
+        question_translated = call_llm(translate_prompt)
+    else:
+        question_translated = question_en
+    
+    return jsonify({
+        "question": question_translated,
+        "index": index,
+        "total": max_questions
+    })
 
 @app.route('/api/submit_answer', methods=['POST'])
 def submit_answer():
@@ -135,8 +159,9 @@ def submit_answer():
     # Store the answer
     conversation_data["patient_answers"].append(answer)
     
-    # Check if all questions answered
-    if len(conversation_data["patient_answers"]) >= len(conversation_data["bot_questions"]):
+    # Check if all questions answered (compare against max_questions, not bot_questions length)
+    max_questions = conversation_data.get("max_questions", 5)
+    if len(conversation_data["patient_answers"]) >= max_questions:
         return jsonify({
             "status": "success", 
             "phase_complete": True,
@@ -217,20 +242,36 @@ def ask_bot():
     
     conversation_data["patient_questions"].append(question)
     
-    # Create multilingual prompt
+    # Build context from Phase 1 answers for personalized Phase 2 responses
+    patient_context = f"""
+Patient's reported symptoms from assessment:
+1. Main symptoms: {conversation_data["patient_answers"][0] if len(conversation_data["patient_answers"]) > 0 else "Not provided"}
+2. Duration: {conversation_data["patient_answers"][1] if len(conversation_data["patient_answers"]) > 1 else "Not provided"}
+3. Fever/chills/body pain: {conversation_data["patient_answers"][2] if len(conversation_data["patient_answers"]) > 2 else "Not provided"}
+4. Breathing/chest issues: {conversation_data["patient_answers"][3] if len(conversation_data["patient_answers"]) > 3 else "Not provided"}
+5. Medical history: {conversation_data["patient_answers"][4] if len(conversation_data["patient_answers"]) > 4 else "Not provided"}
+"""
+    
+    # Create multilingual prompt with Phase 1 context
     if lang != 'en':
         prompt = f"""
 You are a medical assistant. The patient may ask in {lang_name} or English.
 
-Patient question: {question}
+{patient_context}
 
-Provide a brief answer (2-3 sentences) in {lang_name}. If serious, advise to consult a doctor.
+Patient's question: {question}
+
+Provide a brief, contextual answer (2-3 sentences) in {lang_name} based on their symptoms above. If serious, advise to consult a doctor.
 """
     else:
         prompt = f"""
 You are a medical assistant. Answer briefly in 2-3 sentences.
-Question: {question}
-Answer:
+
+{patient_context}
+
+Patient's question: {question}
+
+Provide a contextual answer based on their reported symptoms above.
 """
     
     reply = call_llm(prompt)
