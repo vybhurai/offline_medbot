@@ -105,17 +105,23 @@ def get_bot_question():
         # First question is always about main symptoms
         question_en = "What main symptoms are you experiencing?"
     else:
-        # Build concise context from previous Q&A
+        # Build concise context from previous Q&A including all previous questions
         last_answer = conversation_data["patient_answers"][-1]
+        previous_questions = "\n".join([f"- {q}" for q in conversation_data["bot_questions"]])
         
         # Generate next question using LLM with shorter, faster prompt
         prompt = f"""Medical triage question {index + 1} of {max_questions}.
 Last answer: {last_answer}
 
-Ask ONE brief follow-up question about:
+Questions already asked:
+{previous_questions}
+
+Ask ONE NEW brief follow-up question about:
 - Duration/severity
 - Related symptoms  
 - Medical history
+
+DO NOT repeat or rephrase questions already asked above.
 
 Question:"""
         
