@@ -120,8 +120,10 @@ Ask ONE brief follow-up question about:
 Question:"""
         
         question_en = call_llm(prompt, MAX_TOKENS_QUESTION).strip()
-        # Clean up any extra formatting
-        question_en = question_en.replace('"', '').replace('Question:', '').replace('\n', ' ').strip()
+        # Clean up any extra formatting (markdown symbols, quotes, labels, etc.)
+        question_en = question_en.replace('"', '').replace('Question:', '').replace('\n', ' ')
+        question_en = question_en.replace('*', '').replace('#', '').replace('_', '')
+        question_en = question_en.strip()
         # Ensure it ends with question mark
         if not question_en.endswith('?'):
             question_en += '?'
